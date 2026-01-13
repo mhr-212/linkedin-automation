@@ -1,0 +1,56 @@
+name: LinkedIn Auto Poster
+
+on:
+  # Run on schedule (cron syntax: minute hour day month day-of-week)
+  # Current setting: Every day at 9:00 AM UTC
+  schedule:
+    - cron: '0 9 * * *'
+  
+  # Allow manual trigger from GitHub Actions tab
+  workflow_dispatch:
+
+jobs:
+  post-to-linkedin:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+      
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      
+      - name: Create .env file
+        run: |
+          echo "LINKEDIN_CLIENT_ID=${{ secrets.LINKEDIN_CLIENT_ID }}" >> .env
+          echo "LINKEDIN_CLIENT_SECRET=${{ secrets.LINKEDIN_CLIENT_SECRET }}" >> .env
+          echo "LINKEDIN_ACCESS_TOKEN=${{ secrets.LINKEDIN_ACCESS_TOKEN }}" >> .env
+          echo "LINKEDIN_REFRESH_TOKEN=${{ secrets.LINKEDIN_REFRESH_TOKEN }}" >> .env
+          echo "SECRET_KEY=${{ secrets.DJANGO_SECRET_KEY }}" >> .env
+          echo "DEBUG=False" >> .env
+          echo "LINKEDIN_REDIRECT_URI=http://localhost:8000/auth/callback" >> .env
+      
+      - name: Run database migrations
+        run: |
+          python manage.py migrate
+      
+      - name: Post scheduled content
+        run: |
+          python manage.py post_scheduled
+      
+      - name: Commit database changes
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add db.sqlite3
+          git diff --quiet && git diff --staged --quiet || git commit -m "Update database after posting [skip ci]"
+          git push
